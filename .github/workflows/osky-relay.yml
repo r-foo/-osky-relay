@@ -1,0 +1,44 @@
+# OpenSky Network から日本のまわりの飛行機の位置を取り、飛行機雲の表示のサーバーに送る中継。
+# 10分ごとに起動し、まだ送っていない時刻(90秒ごと・55分前まで)をまとめて取って送り、終わる。
+# Secrets: OSKY_RELAY_URL・OSKY_RELAY_KEY(送り先と鍵)、OSKY_CLIENT_ID・OSKY_CLIENT_SECRET(OpenSky の API クライアント)
+name: osky-relay
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'  # 10分ごと(毎時0分の混雑を避けて3分ずらす)
+    - cron: '41 4 * * 1'                # 毎週月曜: 定期実行が60日で止まらないように、有効にし直す
+  workflow_dispatch:                    # 手で動かす(中継と、有効にし直すのを両方)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osky-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.event.schedule != '41 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: 中継(まとめて取って送る)
+        run: node --version && node osky-relay.mjs --drain
+        env:
+          OSKY_RELAY_URL: ${{ secrets.OSKY_RELAY_URL }}
+          OSKY_RELAY_KEY: ${{ secrets.OSKY_RELAY_KEY }}
+          OSKY_CLIENT_ID: ${{ secrets.OSKY_CLIENT_ID }}
+          OSKY_CLIENT_SECRET: ${{ secrets.OSKY_CLIENT_SECRET }}
+
+  keepalive:
+    if: github.event.schedule == '41 4 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: 定期実行を有効にし直す(60日たっても止まらないように)
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/osky-relay.yml/enable" && echo "有効にし直しました"
+        env:
+          GH_TOKEN: ${{ github.token }}
