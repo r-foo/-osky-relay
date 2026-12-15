@@ -21,3 +21,4 @@
 - `.github/workflows/osky-relay.yml`: 定期実行の設定です。
 
 飛行機の位置のデータ: © OpenSky Network
+
